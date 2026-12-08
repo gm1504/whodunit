@@ -17,7 +17,7 @@ let C = null; // client distant
 /* ================= HÔTE ================= */
 function genCode() { return rnd(5); }
 function startHost(name, solo) {
-  H = { code: genCode(), players: [{ token: 'host', name, conn: null, connected: true }], opts: { n: 4, win: 'two', margin: 5, rounds: 1, showLoup: true }, g: null, seatTok: [], ver: 0, online: false, solo: !!solo };
+  H = { code: genCode(), players: [{ token: 'host', name, conn: null, connected: true }], opts: { n: 4, win: 'two', margin: 5, rounds: 1, show: 'plis' }, g: null, seatTok: [], ver: 0, online: false, solo: !!solo };
   S.isHost = true; S.screen = 'lobby'; S.err = '';
   if (!solo) openPeer();
   pushLobby();
@@ -96,6 +96,7 @@ function handleAction(tok, m, conn) {
   const seat = seatOfToken(tok); if (seat < 0) return;
   if (m.t === 'play') { reply(WD.play(g, seat, m.card)); afterChange(); }
   else if (m.t === 'ans') { reply(WD.answer(g, seat, m.d)); afterChange(); }
+  else if (m.t === 'ack') { WD.ack(g, seat); pushState(); }
   else if (m.t === 'next' && tok === 'host') { WD.nextRound(g); afterChange(); }
   else if (m.t === 'again' && tok === 'host' && g.phase === 'gameEnd') { H.g = null; H.seatTok = []; S.view = null; S.screen = 'lobby'; pushLobby(); H.players.forEach(p => sendTo(p, { t: 'lobby', d: lobbyData() })); }
 }
@@ -108,7 +109,7 @@ function startGame() {
   let b = 0;
   const names = seats.map(t => t ? humans.find(p => p.token === t).name : BOT_NAMES[b++]);
   H.seatTok = seats;
-  H.g = WD.newGame({ n: o.n, win: o.win, margin: +o.margin, rounds: +o.rounds, showLoup: !!o.showLoup, names, human: seats.map(t => !!t) });
+  H.g = WD.newGame({ n: o.n, win: o.win, margin: +o.margin, rounds: +o.rounds, show: o.show, names, human: seats.map(t => !!t) });
   S.err = ''; afterChange();
 }
 function afterChange(noSchedule) {
@@ -166,10 +167,20 @@ function render() {
   if (sc === 'home') $app.innerHTML = homeHTML();
   else if (sc === 'joining') $app.innerHTML = `<div class="center"><h1>Whodunit ?</h1><p>${esc(S.status || 'Connexion…')}</p><p class="err">${esc(S.err)}</p></div>`;
   else if (sc === 'lobby') $app.innerHTML = lobbyHTML();
-  else if (sc === 'game') $app.innerHTML = gameHTML();
+  else if (sc === 'game') {
+    $app.innerHTML = gameHTML();
+    const v = S.view;
+    if (v) {
+      if (S.lastEv === undefined) S.lastEv = v.ev ? v.ev.id : 0;
+      else if (v.ev && v.ev.id > S.lastEv) { S.lastEv = v.ev.id; flyTrick(v, v.ev, S.lastTrick); }
+      if (v.trick.length) S.lastTrick = v.trick;
+    }
+  }
 }
 function homeHTML() {
-  return `<div class="center"><h1>🔍 Whodunit ?</h1><p class="muted">Au voleur ! — jeu de plis à rôles cachés, 4 à 5 joueurs</p>
+  return `<div class="hero"><div class="fan">${['BAV','CHIEN','T14','PISTE','CIVIL'].map((c, i) => `<img src="img/cartes/${c}.webp" class="fc f${i}" alt="" draggable="false">`).join('')}</div>
+  <div class="logo"><div class="ttl">WHODUNIT ?</div><div class="sub">— Au voleur ! —</div><div class="tag">Un jeu de plis où l'un d'entre vous est la voleuse…</div></div></div>
+  <div class="center" style="padding-top:6px">
   <div class="card-box"><label>Ton prénom<br><input id="name" maxlength="20" value="${esc(S.name)}" placeholder="Prénom"></label></div>
   <div class="card-box"><b>Créer une partie</b><div class="row"><button data-act="create">Créer (en ligne)</button><button class="sec" data-act="solo">Jouer seul contre des bots</button></div></div>
   <div class="card-box"><b>Rejoindre une partie</b><div class="row"><input id="code" maxlength="5" size="7" style="text-transform:uppercase" placeholder="CODE" value="${esc(S.joinCode)}"><button data-act="join">Rejoindre</button></div></div>
@@ -194,7 +205,7 @@ function lobbyHTML() {
   <div class="row"><label>Victoire de la voleuse <select data-opt="win" ${host ? '' : 'disabled'}><option value="weakest" ${opt('win', 'weakest')}>vs le gendarme le plus pauvre</option><option value="two" ${opt('win', 'two')}>vs les deux plus pauvres réunis</option></select></label>
   <label>Écart ≥ <input data-opt="margin" type="number" min="1" max="30" style="width:4.5em" value="${o.margin}" ${host ? '' : 'disabled'}></label></div>
   <div class="row"><label>Manches <select data-opt="rounds" ${host ? '' : 'disabled'}><option value="1" ${opt('rounds', 1)}>1 seule</option><option value="4" ${opt('rounds', 4)}>4 (2 pts voleuse / 1 pt gendarme, arrêt à 5 pts)</option></select></label></div>
-  <div class="row"><label><input type="checkbox" data-opt="showLoup" ${o.showLoup ? 'checked' : ''} ${host ? '' : 'disabled'}> Afficher les loupes de chacun en cours de partie</label></div>
+  <div class="row"><label>Information visible pendant la partie <select data-opt="show" ${host ? '' : 'disabled'}><option value="plis" ${opt('show', 'plis')}>Nombre de plis de chaque joueur</option><option value="loupes" ${opt('show', 'loupes')}>Nombre de loupes de chaque joueur</option><option value="none" ${opt('show', 'none')}>Rien (à vous de compter)</option></select></label></div>
   <p class="muted">Règle : ${esc(winLabel(o))}.</p></div>
   <p class="err">${esc(S.err)}</p>
   ${host ? '<button data-act="start" style="font-size:1.2em">▶ Lancer la partie</button>' : '<p class="muted">En attente du lancement par l\'hôte…</p>'}
@@ -204,6 +215,33 @@ const POS = {
   4: { opp: { 1: [11, 50], 2: [50, 11], 3: [89, 50] }, slot: { 0: [50, 72], 1: [36, 50], 2: [50, 30], 3: [64, 50] } },
   5: { opp: { 1: [10, 58], 2: [30, 12], 3: [70, 12], 4: [90, 58] }, slot: { 0: [50, 74], 1: [34, 58], 2: [41, 34], 3: [59, 34], 4: [66, 56] } }
 };
+function pileHTML(n) {
+  const k = Math.min(n, 5);
+  const backs = Array.from({ length: k }, (_, i) => `<i style="left:${i * 3}px;top:${(k - 1 - i) * 2}px"></i>`).join('');
+  return `<span class="pile"><span class="stack">${backs}</span><b>${n}</b><small>pli${n > 1 ? 's' : ''}</small></span>`;
+}
+function flyTrick(v, ev, trick) {
+  const tb = document.querySelector('.table'); if (!tb || !trick || !trick.length) return;
+  const r = tb.getBoundingClientRect(), n = v.n, me = v.me, P = POS[n], rel = i => (i - me + n) % n;
+  const tg = ev.recipient === me ? [50, 96] : P.opp[rel(ev.recipient)];
+  const layer = document.createElement('div'); layer.className = 'flylayer'; document.body.appendChild(layer);
+  const px = (x, y) => [r.left + r.width * x / 100, r.top + r.height * y / 100];
+  const nm = i => i === me ? 'toi' : v.players[i].name;
+  trick.forEach(t => {
+    const [x, y] = px(...P.slot[rel(t.seat)]);
+    const im = document.createElement('img'); im.src = 'img/cartes/' + t.card + '.webp'; im.className = 'fly' + (ev.gift ? ' glow' : '');
+    im.style.left = x + 'px'; im.style.top = y + 'px'; layer.appendChild(im);
+  });
+  const go = () => { const [x, y] = px(...tg); layer.querySelectorAll('.fly').forEach((im, i) => { im.classList.remove('glow'); im.style.transitionDuration = ev.gift ? '1.4s' : '.7s'; im.style.left = (x + i * 4) + 'px'; im.style.top = y + 'px'; im.style.transform = 'translate(-50%,-50%) scale(.25) rotate(' + (i * 15 - 20) + 'deg)'; im.style.opacity = '.1'; }); };
+  if (ev.gift) {
+    const who = ev.winner === me ? 'Tu donnes' : esc(v.players[ev.winner].name) + ' donne';
+    const to = ev.recipient === me ? 'à toi' : 'à ' + esc(v.players[ev.recipient].name);
+    const t = document.createElement('div'); t.className = 'toast';
+    t.innerHTML = '🤝 ' + who + ' le pli ' + to + ' !<br><small>(pacte des 1)' + (ev.sum ? ' · ' + ev.sum + ' 🔍' : '') + '</small>';
+    document.body.appendChild(t); setTimeout(() => t.remove(), 4200);
+    setTimeout(go, 1500); setTimeout(() => layer.remove(), 3200);
+  } else { setTimeout(go, 150); setTimeout(() => layer.remove(), 1100); }
+}
 function gameHTML() {
   const v = S.view; if (!v) return '';
   const n = v.n, me = v.me, P = POS[n];
@@ -215,7 +253,7 @@ function gameHTML() {
     const p = v.players[i], r = rel(i), [x, y] = P.opp[r];
     const cls = (v.phase === 'play' && v.turn === i) || (v.promptSeat === i) ? 'turn' : '';
     opps += `<div class="opp ${cls} ${v.winner === i && v.phase !== 'play' ? 'win' : ''}" style="left:${x}%;top:${y}%"><div class="nm">${esc(p.name)}${p.human ? '' : ' 🤖'}${p.conn ? '' : ' ⚠'}</div>
-    <div>🂠 ${p.handCount}${p.loup != null ? ' · 🔍 ' + p.loup : ''}</div>
+    <div>🂠 ${p.handCount} en main${p.loup != null ? ' · 🔍 ' + p.loup : ''}</div>${p.tricks != null ? pileHTML(p.tricks) : ''}
     <div>${p.muted ? '<span class="badge">🤐 muet</span>' : ''}${p.partners.map(q => `<span class="badge p">🤝 ${nm(q)}</span>`).join('')}${p.ones.length ? `<span class="badge p">☝×${p.ones.length}</span>` : ''}</div></div>`;
   }
   let slots = '';
@@ -233,11 +271,11 @@ function gameHTML() {
     return `<div class="c ${cls} ${S.sel === c ? 'sel' : ''}" data-act="hand" data-card="${c}">${cardImg(c)}</div>`;
   }).join('');
   const privs = v.priv.slice(-2).map(t => `<div class="priv">🔒 ${esc(t)}</div>`).join('');
-  return `<div id="game"><div class="top"><span>Manche ${v.round}${v.rounds > 1 ? '/' + v.rounds : ''} · pli ${Math.min(v.trickNo + 1, 9)}/9</span><span>${role}${mp.loup != null ? ' · 🔍 ' + mp.loup : ''}</span>
+  return `<div id="game"><div class="top"><span>Manche ${v.round}${v.rounds > 1 ? '/' + v.rounds : ''} · pli ${Math.min(v.trickNo + 1, 9)}/9</span><span>${role}${mp.loup != null ? ' · 🔍 ' + mp.loup : ''}${mp.tricks != null ? ' · ' + pileHTML(mp.tricks) : ''}</span>
   <span>${v.rounds > 1 ? 'Pts : ' + v.players.map(p => p.pts).join('-') : ''} <button class="sec" data-act="log" style="padding:.2em .6em">Journal</button> <button class="sec" data-act="rules" style="padding:.2em .6em">?</button></span></div>
   <div class="mid"><div class="table">${opps}${slots}</div><div class="side log"><b>Journal</b>${v.log.slice().reverse().map(t => `<div>${esc(t)}</div>`).join('')}</div></div>
   <div><div class="actions"><span class="status">${status}</span>${S.sel && v.turn === me && v.phase === 'play' ? `<button data-act="play">Jouer ${esc(WD.label(S.sel))}</button>` : ''}<span class="muted">${lastLog}</span></div>${privs}<div class="hand">${hand}</div></div></div>
-  ${S.err ? `<div class="modal" data-act="closeerr"><div class="box err">${esc(S.err)}</div></div>` : ''}${S.showLog ? logModal(v) : ''}${S.showRules ? rulesModal() : ''}${promptHTML(v)}${endHTML(v)}`;
+  ${S.err ? `<div class="modal" data-act="closeerr"><div class="box err">${esc(S.err)}</div></div>` : ''}${S.showLog ? logModal(v) : ''}${S.showRules ? rulesModal() : ''}${promptHTML(v)}${endHTML(v)}${revealHTML(v)}`;
 }
 function logModal(v) {
   return `<div class="modal"><div class="box"><b>Journal</b><div class="log" style="font-size:.85em">${v.log.slice().reverse().map(t => `<div>${esc(t)}</div>`).join('')}</div><div class="row"><button data-act="log">Fermer</button></div></div></div>`;
@@ -270,6 +308,13 @@ function promptHTML(v) {
     body = `<b>Ton ${esc(WD.label(p.card))}</b> reste devant toi. Pointe un joueur pour former un pacte :<div class="row">${btns(p.options)}</div>`;
   }
   return `<div class="modal"><div class="box">${body}</div></div>`;
+}
+function revealHTML(v) {
+  const r = v.reveal; if (!r) return '';
+  return `<div class="modal" style="z-index:70"><div class="box" style="text-align:center"><b>🐕 Chien renifleur</b><p>${esc(r.from)} te montre cette carte :</p>
+  <div class="cardrow big"><div>${cardImg(r.card)}</div></div>
+  <p class="muted">Retiens-la bien : ensuite tu dois garder le silence 🤐</p>
+  <button data-act="ack" style="font-size:1.1em">✔ J'ai bien vu la carte</button></div></div>`;
 }
 function endHTML(v) {
   if (v.phase !== 'roundEnd' && v.phase !== 'gameEnd') return '';
@@ -308,6 +353,7 @@ $app.addEventListener('click', e => {
     S.sel = c; return render();
   }
   if (a === 'play') { const c = S.sel; S.sel = null; return act({ t: 'play', card: c }); }
+  if (a === 'ack') return act({ t: 'ack' });
   if (a === 'next') return act({ t: 'next' });
   if (a === 'again') return act({ t: 'again' });
   if (a === 'ans') return act({ t: 'ans', d: { to: +el.dataset.to } });
@@ -320,7 +366,7 @@ $app.addEventListener('click', e => {
 $app.addEventListener('change', e => {
   const el = e.target.closest('[data-opt]'); if (!el || !S.isHost) return;
   const k = el.dataset.opt; let val = el.type === 'checkbox' ? el.checked : el.value;
-  const o = { [k]: k === 'showLoup' ? val : (k === 'win' ? val : +val) };
+  const o = { [k]: (k === 'win' || k === 'show') ? val : +val };
   if (k === 'win') o.margin = val === 'two' ? 5 : 4;
   act({ t: 'opts', opts: o });
 });
@@ -330,7 +376,7 @@ $app.addEventListener('mouseover', e => {
 });
 $app.addEventListener('mouseout', e => { if (e.target.closest('[data-card]')) $zoom.classList.remove('on'); });
 
-window.WDApp = { S, get H() { return H; } };
+window.WDApp = { S, get H() { return H; }, push: () => pushState() };
 render();
 if (S.joinCode && sstore.wdAuto === S.joinCode && S.name) { joinGame(S.joinCode, S.name); }
 window.addEventListener('beforeunload', () => { if (C && S.screen !== 'home') sstore.wdAuto = C.code; });

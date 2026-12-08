@@ -1,6 +1,7 @@
 /* Whodunit ? — moteur de règles (v4-1) + bots. Fonctionne dans le navigateur et sous Node. */
 (function (root) {
 'use strict';
+let EVID = 0;
 const LOUP_V = { 3: 1, 4: 2, 5: 2, 6: 2, 7: 1 };
 const COLNAME = { R: 'rouge', B: 'bleu', G: 'vert', V: 'violet', Y: 'jaune (atout)' };
 
@@ -44,7 +45,7 @@ function sortHand(h) {
 }
 
 function newGame(opts) {
-  const o = Object.assign({ n: 4, win: 'weakest', margin: 4, rounds: 1, showLoup: true, names: [], human: [], rng: Math.random }, opts);
+  const o = Object.assign({ n: 4, win: 'weakest', margin: 4, rounds: 1, show: 'plis', names: [], human: [], rng: Math.random }, opts);
   const g = { n: o.n, opts: o, rng: o.rng, log: [], round: 0, pts: [], totLoup: [], players: [] };
   for (let i = 0; i < o.n; i++) {
     g.players.push({ name: o.names[i] || ('Joueur ' + (i + 1)), human: !!o.human[i], hand: [], loup: 0, tricks: 0, muted: false, ones: [], priv: [] });
@@ -60,10 +61,10 @@ function startRound(g) {
   const deck = shuffle(makeDeck(g.n), g.rng);
   g.players.forEach((p, i) => {
     p.hand = sortHand(deck.slice(i * 9, i * 9 + 9));
-    p.loup = 0; p.tricks = 0; p.muted = false; p.ones = []; p.priv = [];
+    p.loup = 0; p.tricks = 0; p.muted = false; p.ones = []; p.priv = []; p.reveal = null;
   });
   g.pacts = [];
-  g.trick = []; g.trickNo = 0; g.prompt = null; g.cur = null; g.result = null;
+  g.trick = []; g.trickNo = 0; g.prompt = null; g.cur = null; g.result = null; g.ev = null;
   const holder = g.players.findIndex(p => p.hand.includes('PISTE'));
   g.leader = g.turn = holder;
   g.phase = 'play';
@@ -137,6 +138,7 @@ function doChien(g, s, card) {
   c.muted = true;
   say(g, `${w.name} montre secrètement une carte à ${c.name} (chien renifleur) — ${c.name} doit se taire.`);
   c.priv.push(`${w.name} te montre : ${label(card)}.`);
+  if (c.human) c.reveal = { from: w.name, card };
   w.priv.push(`Tu as montré ${label(card)} à ${c.name}.`);
 }
 function runQueue(g) {
@@ -205,6 +207,7 @@ function finalize(g) {
   });
   c.given.forEach(x => { g.players[x.to].loup += info(x.card).loup; });
   rp.loup += sum; rp.tricks++;
+  g.ev = { id: ++EVID, winner: c.winner, recipient: c.recipient, sum, gift: c.recipient !== c.winner };
   say(g, `Le pli (${sum} loupe${sum > 1 ? 's' : ''}) va à ${rp.name}.`);
   g.trickNo++; g.trick = []; g.prompt = null;
   const w = c.winner; g.cur = null;
@@ -233,16 +236,18 @@ function endRound(g) {
     g.winners = c;
   }
 }
+function ack(g, seat) { const p = g.players[seat]; if (p) p.reveal = null; }
 function nextRound(g) { if (g.phase === 'roundEnd') startRound(g); }
 
 /* ---------- vue personnalisée ---------- */
 function view(g, seat, extra) {
-  const showL = g.opts.showLoup || g.phase === 'roundEnd' || g.phase === 'gameEnd';
+  const end = g.phase === 'roundEnd' || g.phase === 'gameEnd';
+  const sh = g.opts.show || (g.opts.showLoup === false ? 'none' : 'loupes');
   const me = g.players[seat];
   const v = {
-    n: g.n, me: seat, phase: g.phase, round: g.round, rounds: g.opts.rounds, opts: { win: g.opts.win, margin: g.opts.margin, showLoup: g.opts.showLoup },
+    n: g.n, me: seat, phase: g.phase, round: g.round, rounds: g.opts.rounds, opts: { win: g.opts.win, margin: g.opts.margin, show: sh }, ev: g.ev,
     players: g.players.map((p, i) => ({
-      name: p.name, human: p.human, handCount: p.hand.length, loup: showL ? p.loup : null, tricks: p.tricks,
+      name: p.name, human: p.human, handCount: p.hand.length, loup: (sh === 'loupes' || end) ? p.loup : null, tricks: (sh === 'plis' || end) ? p.tricks : null,
       muted: p.muted, ones: p.ones, partners: partnersOf(g, i), pts: g.pts[i], totLoup: g.totLoup[i],
       conn: extra && extra.conn ? extra.conn[i] : true
     })),
@@ -251,7 +256,7 @@ function view(g, seat, extra) {
     winner: (g.phase === 'trickEnd') ? winnerOf(g.trick) : (g.cur ? g.cur.winner : null),
     prompt: (g.prompt && g.prompt.seat === seat) ? g.prompt : null,
     promptSeat: g.prompt ? g.prompt.seat : null, promptKind: g.prompt ? g.prompt.k : null,
-    log: g.log.slice(-60), priv: me.priv.slice(-8),
+    log: g.log.slice(-60), priv: me.priv.slice(-8), reveal: me.reveal || null,
     isThief: me.hand.includes('T14') || !!me.playedThief,
     result: g.result, winners: g.winners || null, pacts: g.pacts
   };
@@ -291,6 +296,6 @@ function aiAnswer(g, seat) {
   return {};
 }
 
-const API = { info, label, makeDeck, newGame, play, resolve, answer, nextRound, startRound, legal, view, aiPlay, aiAnswer, winnerOf, sortHand, partnersOf };
+const API = { ack, info, label, makeDeck, newGame, play, resolve, answer, nextRound, startRound, legal, view, aiPlay, aiAnswer, winnerOf, sortHand, partnersOf };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.WD = API;
 })(typeof window !== 'undefined' ? window : globalThis);
