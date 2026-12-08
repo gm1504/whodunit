@@ -184,7 +184,7 @@ function render() {
       if (S.lastEv === undefined) S.lastEv = v.ev ? v.ev.id : 0;
       else if (v.ev && v.ev.id > S.lastEv) { S.lastEv = v.ev.id; flyTrick(v, v.ev, S.lastTrick); }
       if (v.trick.length) S.lastTrick = v.trick;
-      drawPacts(v);
+      drawOnes(v);
     }
   }
 }
@@ -192,22 +192,34 @@ function statsHTML() {
   let arr = []; try { arr = JSON.parse(store.wdStats || '[]'); } catch (e) {}
   const f = S.stF || { n: 0, h: 2 };
   const R = arr.filter(r => (!f.n || r.n === f.n) && r.h >= f.h);
-  const rate = fn => R.length ? Math.round(100 * R.filter(fn).length / R.length) : null;
-  const chips = (list, fn) => list.map(([lab, m]) => { const p = rate(r => fn(r, m)); const near = p !== null && p >= 45 && p <= 55;
-    return `<span style="display:inline-block;margin:2px;padding:2px 7px;border-radius:6px;background:${near ? '#4d7c3a' : '#4a3626'}">${lab} : <b>${p === null ? '–' : p + ' %'}</b></span>`; }).join('');
-  const rng = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, a + i]);
-  return `<div class="modal"><div class="box"><b>📊 Statistiques de vos parties</b>
-  <p class="muted">Enregistrées sur cet appareil (celui de l'hôte) : ${R.length} manche(s) retenue(s) sur ${arr.length}. En vert : les règles qui donnent 45 à 55 % de victoires de la voleuse.</p>
-  <div class="row"><label>Joueurs <select data-stat="n"><option value="0" ${f.n === 0 ? 'selected' : ''}>4 et 5</option><option value="4" ${f.n === 4 ? 'selected' : ''}>4</option><option value="5" ${f.n === 5 ? 'selected' : ''}>5</option></select></label>
-  <label>Humains au moins <select data-stat="h"><option value="1" ${f.h === 1 ? 'selected' : ''}>1</option><option value="2" ${f.h === 2 ? 'selected' : ''}>2</option><option value="3" ${f.h === 3 ? 'selected' : ''}>3</option><option value="4" ${f.h === 4 ? 'selected' : ''}>4</option></select></label></div>
-  <p><b>Victoire de la voleuse si elle a au moins… de plus que le gendarme le plus pauvre</b><br>${chips(rng(2, 12), (r, m) => r.tl - r.w >= m)}</p>
-  <p><b>…de plus que les deux gendarmes les plus pauvres réunis</b><br>${chips(rng(0, 10), (r, m) => r.tl - r.w2 >= m)}</p>
-  <p><b>…ou simplement un total de loupes à atteindre</b><br>${chips(rng(7, 16), (r, m) => r.tl >= m)}</p>
-  <div class="row"><button data-act="stats">Fermer</button><button class="sec" data-act="statsreset">${S.stReset ? 'Confirmer l\'effacement' : 'Effacer'}</button></div></div></div>`;
+  const rng = (x, y) => Array.from({ length: y - x + 1 }, (_, i) => x + i);
+  const fam = [
+    { t: 'Règle A — contre le gendarme le plus pauvre', sub: 'La voleuse gagne si elle a au moins X loupes de plus que le gendarme le plus pauvre.', vals: rng(2, 12), fn: (r, m) => r.tl - r.w >= m, name: m => `au moins ${m} de plus que le plus pauvre gendarme`, pre: '+' },
+    { t: 'Règle B — contre les deux plus pauvres réunis', sub: 'La voleuse gagne si elle a au moins X loupes de plus que la somme des deux gendarmes les plus pauvres.', vals: rng(0, 10), fn: (r, m) => r.tl - r.w2 >= m, name: m => `au moins ${m} de plus que les deux plus pauvres gendarmes réunis`, pre: '+' },
+    { t: 'Règle C — nombre de loupes fixe', sub: 'La voleuse gagne si elle a au moins X loupes, sans regarder les gendarmes.', vals: rng(7, 16), fn: (r, m) => r.tl >= m, name: m => `au moins ${m} loupes pour la voleuse`, pre: '' }
+  ];
+  let best = null;
+  fam.forEach(F => { F.p = F.vals.map(m => R.length ? Math.round(100 * R.filter(r => F.fn(r, m)).length / R.length) : null); F.p.forEach((p, i) => { if (p !== null && (!best || Math.abs(p - 50) < best.d)) best = { d: Math.abs(p - 50), p, txt: F.name(F.vals[i]) }; }); });
+  const chart = F => `<div class="chartt">${F.t}</div><div class="muted" style="font-size:.8em">${F.sub}</div><div class="chart"><div class="l50"><span>50 %</span></div>${F.vals.map((m, i) => { const p = F.p[i]; const ok = p !== null && Math.abs(p - 50) <= 7;
+    return `<div class="col"><span class="pv">${p === null ? '' : p}</span><div class="bar ${ok ? 'ok' : ''}" style="height:${p || 0}%"></div><span class="xl">${F.pre}${m}</span></div>`; }).join('')}</div>`;
+  const avg = k => R.length ? (R.reduce((s, r) => s + r[k], 0) / R.length).toFixed(1) : '–';
+  return `<div class="modal"><div class="box"><b style="font-size:1.1em">📊 Quelle règle de victoire choisir ?</b>
+  <div class="howto"><b>Comment lire :</b> chaque colonne = une règle possible (le nombre en dessous). Sa <b>hauteur</b> = pourcentage de vos manches que la voleuse <b>aurait gagnées</b> avec cette règle. La ligne pointillée = 50 % (jeu équilibré). <b>Les colonnes vertes sont les plus proches de 50 %.</b></div>
+  ${R.length < 5 ? `<p class="err">Seulement ${R.length} manche(s) enregistrée(s) : jouez-en au moins 10 pour que ce soit fiable.</p>` : `<div class="reco">👉 Règle la plus équilibrée sur vos ${R.length} manches : <b>${best.txt}</b> (la voleuse gagne ${best.p} % du temps).</div>`}
+  <p class="muted">En moyenne sur vos manches : voleuse <b>${avg('tl')}</b> loupes · gendarme le plus pauvre <b>${avg('w')}</b> · deux plus pauvres réunis <b>${avg('w2')}</b>.</p>
+  <div class="row"><label>Nombre de joueurs <select data-stat="n"><option value="0" ${f.n === 0 ? 'selected' : ''}>4 et 5</option><option value="4" ${f.n === 4 ? 'selected' : ''}>4</option><option value="5" ${f.n === 5 ? 'selected' : ''}>5</option></select></label>
+  <label>Humains à table (min.) <select data-stat="h">${[1, 2, 3, 4].map(k => `<option value="${k}" ${f.h === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
+  ${fam.map(chart).join('')}
+  <div class="row"><button data-act="stats">Fermer</button><button class="sec" data-act="statsreset">${S.stReset ? 'Confirmer l\'effacement' : 'Effacer les données'}</button></div></div></div>`;
 }
 function homeHTML() {
-  return `<div class="hero"><div class="fan">${['BAV','CHIEN','T14','PISTE','CIVIL'].map((c, i) => `<img src="img/cartes/${c}.webp" class="fc f${i}" alt="" draggable="false">`).join('')}</div>
-  <div class="logo"><div class="ttl">WHODUNIT ?</div><div class="sub">— Au voleur ! —</div><div class="tag">Un jeu de plis où l'un d'entre vous est la voleuse…</div></div></div>
+  return `<div class="hero"><div class="behind">${['BAV', 'CHIEN', 'PISTE', 'CIVIL'].map((c, i) => `<img src="img/cartes/${c}.webp" class="bc b${i}" alt="" draggable="false">`).join('')}</div>
+  <div class="boxwrap"><div class="gbox"><div class="gspine"><span>WHODUNIT ?</span></div>
+    <div class="gfront"><div class="gtop"><span class="pub">STUDIO H</span><span class="age">8+ · 4-5 joueurs · 45 min</span></div>
+    <div class="gtitle">WHODUNIT ?</div><div class="gsub">— Au voleur ! —</div>
+    <div class="gart"><span class="loupe">🔍</span></div>
+    <div class="gbot">Un jeu de plis où l'un d'entre vous est la voleuse…</div></div></div></div>
+  <div class="note">Visuel de boîte provisoire</div></div>
   <div class="center" style="padding-top:6px">
   <div class="card-box"><label>Ton prénom<br><input id="name" maxlength="20" value="${esc(S.name)}" placeholder="Prénom"></label></div>
   <div class="card-box"><b>Créer une partie</b><div class="row"><button data-act="create">Créer (en ligne)</button><button class="sec" data-act="solo">Jouer seul contre des bots</button></div></div>
@@ -254,24 +266,23 @@ function pileHTML(n) {
 }
 const PACT_COL = ['#38e1ff', '#ff5fd2', '#ffb13b', '#8cff5a', '#b58cff', '#ff6b5a'];
 function pactIdx(v, a, b) { const x = Math.min(a, b), y = Math.max(a, b); return v.pacts.findIndex(p => p[0] === x && p[1] === y); }
-function drawPacts(v) {
-  const tb = document.querySelector('.table'); if (!tb || !v.pacts || !v.pacts.length) return;
+function drawOnes(v) {
+  const tb = document.querySelector('.table'); if (!tb) return;
   const W = tb.clientWidth, H = tb.clientHeight, n = v.n, me = v.me, P = POS[n], rel = i => (i - me + n) % n;
-  const pos = i => i === me ? [W * .5, H * .95] : [W * P.opp[rel(i)][0] / 100, H * P.opp[rel(i)][1] / 100];
-  let s = `<svg class="pactsvg" width="${W}" height="${H}">`;
-  v.pacts.forEach(([a, b], k) => {
-    const col = PACT_COL[k % PACT_COL.length];
-    let [x1, y1] = pos(a), [x2, y2] = pos(b);
-    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux;
-    const sh = i => i === me ? 34 : 62, off = (k - (v.pacts.length - 1) / 2) * 9;
-    x1 += ux * sh(a) + px * off; y1 += uy * sh(a) + py * off; x2 -= ux * sh(b) - px * off; y2 -= uy * sh(b) - py * off;
-    if (Math.hypot(x2 - x1, y2 - y1) < 30) return;
-    const head = (x, y, vx, vy) => { const bx = x - vx * 20, by = y - vy * 20, wx = -vy * 11, wy = vx * 11; return `<polygon points="${x},${y} ${bx + wx},${by + wy} ${bx - wx},${by - wy}" fill="${col}" stroke="#000" stroke-width="1.5"/>`; };
-    s += `<line x1="${x1 + ux * 12}" y1="${y1 + uy * 12}" x2="${x2 - ux * 12}" y2="${y2 - uy * 12}" stroke="#000" stroke-width="9" stroke-linecap="round" opacity=".5"/>`;
-    s += `<line x1="${x1 + ux * 12}" y1="${y1 + uy * 12}" x2="${x2 - ux * 12}" y2="${y2 - uy * 12}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`;
-    s += head(x1, y1, -ux, -uy) + head(x2, y2, ux, uy);
+  const pos = i => i === me ? [W * .5, H * .9] : [W * P.opp[rel(i)][0] / 100, H * P.opp[rel(i)][1] / 100];
+  const cx = W / 2, cy = H * .5; let html = '';
+  v.players.forEach((p, i) => {
+    const list = p.onesTo || []; const [x, y] = pos(i);
+    list.forEach((o, k) => {
+      const [tx, ty] = pos(o.to);
+      let dx = cx - x, dy = cy - y; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+      const dist = i === me ? 58 : Math.min(96, W * .15), sd = k * 20 - (list.length - 1) * 10;
+      const px = x + dx * dist - dy * sd, py = y + dy * dist + dx * sd;
+      const ang = Math.atan2(tx - x, -(ty - y)) * 180 / Math.PI;
+      html += `<img class="onecard" src="img/cartes/${o.card}.webp" alt="1 → ${esc(v.players[o.to].name)}" title="Pacte vers ${esc(v.players[o.to].name)}" style="left:${px}px;top:${py}px;transform:translate(-50%,-50%) rotate(${ang}deg)">`;
+    });
   });
-  tb.insertAdjacentHTML('beforeend', s + '</svg>');
+  tb.insertAdjacentHTML('beforeend', html);
 }
 function flyTrick(v, ev, trick) {
   const tb = document.querySelector('.table'); if (!tb || !trick || !trick.length) return;
@@ -307,7 +318,7 @@ function gameHTML() {
     const cls = (v.phase === 'play' && v.turn === i) || (v.promptSeat === i) ? 'turn' : '';
     opps += `<div class="opp ${cls} ${v.winner === i && v.phase !== 'play' ? 'win' : ''}" style="left:${x}%;top:${y}%"><div class="nm">${esc(p.name)}${p.human ? '' : ' 🤖'}${p.conn ? '' : ' ⚠'}</div>
     <div>🂠 ${p.handCount} en main${p.loup != null ? ' · 🔍 ' + p.loup : ''}</div>${p.tricks != null ? pileHTML(p.tricks) : ''}
-    <div>${p.muted ? '<span class="badge">🤐 muet</span>' : ''}${p.partners.map(q => `<span class="badge" style="background:${PACT_COL[Math.max(0, pactIdx(v, i, q)) % PACT_COL.length]};color:#111">⇄ ${nm(q)}</span>`).join('')}${p.ones.map(c => `<img class="mini" src="img/cartes/${c}.webp" alt="1">`).join('')}</div></div>`;
+    <div>${p.muted ? '<span class="badge">🤐 muet</span>' : ''}${p.partners.map(q => `<span class="badge" style="background:${PACT_COL[Math.max(0, pactIdx(v, i, q)) % PACT_COL.length]};color:#111">⇄ ${nm(q)}</span>`).join('')}</div></div>`;
   }
   let slots = '';
   v.trick.forEach(t => { const [x, y] = P.slot[rel(t.seat)]; slots += `<div class="slot" style="left:${x}%;top:${y}%">${cardImg(t.card)}</div>`; });

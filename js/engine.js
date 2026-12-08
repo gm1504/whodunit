@@ -48,7 +48,7 @@ function newGame(opts) {
   const o = Object.assign({ n: 4, win: 'weakest', margin: 4, rounds: 1, show: 'plis', names: [], human: [], rng: Math.random }, opts);
   const g = { n: o.n, opts: o, rng: o.rng, log: [], round: 0, pts: [], totLoup: [], players: [] };
   for (let i = 0; i < o.n; i++) {
-    g.players.push({ name: o.names[i] || ('Joueur ' + (i + 1)), human: !!o.human[i], hand: [], loup: 0, tricks: 0, muted: false, ones: [], priv: [] });
+    g.players.push({ name: o.names[i] || ('Joueur ' + (i + 1)), human: !!o.human[i], hand: [], loup: 0, tricks: 0, muted: false, ones: [], onesTo: [], priv: [] });
     g.pts.push(0); g.totLoup.push(0);
   }
   startRound(g);
@@ -61,7 +61,7 @@ function startRound(g) {
   const deck = shuffle(makeDeck(g.n), g.rng);
   g.players.forEach((p, i) => {
     p.hand = sortHand(deck.slice(i * 9, i * 9 + 9));
-    p.loup = 0; p.tricks = 0; p.muted = false; p.ones = []; p.priv = []; p.reveal = null;
+    p.loup = 0; p.tricks = 0; p.muted = false; p.ones = []; p.onesTo = []; p.priv = []; p.reveal = null;
   });
   g.pacts = [];
   g.trick = []; g.trickNo = 0; g.prompt = null; g.cur = null; g.result = null; g.ev = null;
@@ -188,7 +188,7 @@ function answer(g, seat, d) {
     else return { error: 'Choix invalide' };
   } else if (s.k === 'point') {
     if (!pr.options.includes(d.to)) return { error: 'Choix invalide' };
-    me.ones.push(s.card);
+    me.ones.push(s.card); me.onesTo.push({ card: s.card, to: d.to });
     const a = Math.min(seat, d.to), b = Math.max(seat, d.to);
     if (!g.pacts.some(x => x[0] === a && x[1] === b)) g.pacts.push([a, b]);
     say(g, `${me.name} garde son 1 devant lui et pointe ${g.players[d.to].name} : pacte (ils peuvent se donner leurs plis).`);
@@ -250,7 +250,7 @@ function view(g, seat, extra) {
     n: g.n, me: seat, phase: g.phase, round: g.round, rounds: g.opts.rounds, opts: { win: g.opts.win, margin: g.opts.margin, show: sh }, ev: g.ev,
     players: g.players.map((p, i) => ({
       name: p.name, human: p.human, handCount: p.hand.length, loup: (sh === 'loupes' || end) ? p.loup : null, tricks: (sh === 'plis' || end) ? p.tricks : null,
-      muted: p.muted, ones: p.ones, partners: partnersOf(g, i), pts: g.pts[i], totLoup: g.totLoup[i],
+      muted: p.muted, ones: p.ones, onesTo: p.onesTo, partners: partnersOf(g, i), pts: g.pts[i], totLoup: g.totLoup[i],
       conn: extra && extra.conn ? extra.conn[i] : true
     })),
     hand: me.hand, legal: (g.phase === 'play' && g.turn === seat) ? legal(g, seat) : [],
