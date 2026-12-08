@@ -1,0 +1,52 @@
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#2b1d14;color:#f3e9d8;font-family:Georgia,'Times New Roman',serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:.6em 1em;background:#b5832f;color:#1d1209;font-weight:bold}
+button:hover{background:#cf9a3d}button:disabled{opacity:.4;cursor:default}
+button.sec{background:#4a3626;color:#f3e9d8}
+input,select{font:inherit;padding:.5em;border-radius:6px;border:1px solid #6b5037;background:#fff8ea;color:#222;max-width:100%}
+h1{margin:.2em 0;font-size:2em;letter-spacing:.03em}
+.center{max-width:560px;margin:0 auto;padding:18px}
+.card-box{background:#3a2a1d;border:1px solid #6b5037;border-radius:12px;padding:14px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.muted{color:#c9b79a;font-size:.9em}
+.err{color:#ff9a8a}
+.seat{display:flex;justify-content:space-between;padding:6px 8px;border-bottom:1px solid #54402e}
+/* table */
+#game{display:grid;grid-template-rows:auto 1fr auto;height:100vh;height:100dvh}
+.top{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;background:#1f150e;font-size:.85em;align-items:center;flex-wrap:wrap}
+.mid{position:relative;display:flex;min-height:0}
+.table{position:relative;flex:1;background:radial-gradient(ellipse at center,#2f6b4a 0%,#1f4a33 70%,#173826 100%);margin:6px;border-radius:18px;border:3px solid #5b3c1f;overflow:hidden}
+.side{width:230px;background:#1f150e;margin:6px 6px 6px 0;border-radius:12px;padding:8px;overflow:auto;font-size:.8em;display:none}
+@media(min-width:900px){.side{display:block}}
+.opp{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:.8em;background:rgba(0,0,0,.45);border-radius:10px;padding:4px 8px;min-width:80px;border:2px solid transparent}
+.opp.turn{border-color:#ffd24d;box-shadow:0 0 12px #ffd24d}
+.opp.win{border-color:#6fe08a}
+.opp .nm{font-weight:bold}
+.badge{display:inline-block;background:#a22;border-radius:6px;padding:0 5px;margin:1px;font-size:.9em}
+.badge.p{background:#355fa8}
+.slot{position:absolute;transform:translate(-50%,-50%)}
+.cardimg{width:var(--cw);aspect-ratio:360/503;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.6);background:#eee;display:block;object-fit:cover}
+:root{--cw:78px}
+.slot .cardimg{--cw:68px}
+.back{background:repeating-linear-gradient(45deg,#5b2a14 0 6px,#7a3b1c 6px 12px);border:3px solid #d8b56a;width:var(--cw);aspect-ratio:360/503;border-radius:6px}
+.hand{display:flex;justify-content:center;padding:8px 6px 10px;min-height:calc(var(--cw)*1.4 + 28px);align-items:flex-end;background:#1f150e}
+.hand .c{margin-left:calc(var(--cw)*-.42);transition:transform .12s;position:relative}
+.hand .c:first-child{margin-left:0}
+.hand .c.ok{cursor:pointer}
+.hand .c.ok:hover,.hand .c.sel{transform:translateY(-16px);z-index:5}
+.hand .c.no{filter:brightness(.45)}
+.hand .c.sel .cardimg{outline:3px solid #ffd24d}
+.actions{display:flex;gap:8px;justify-content:center;align-items:center;padding:4px;background:#1f150e;min-height:44px;flex-wrap:wrap}
+.status{font-size:.9em}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:50;padding:10px}
+.modal .box{background:#3a2a1d;border:2px solid #b5832f;border-radius:14px;padding:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto}
+.cardrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}
+.cardrow .c{cursor:pointer}.cardrow .c.sel .cardimg{outline:3px solid #ffd24d}
+.cardrow .cardimg{--cw:70px}
+.priv{background:#503a8a;border-radius:8px;padding:4px 8px;margin:2px 0;font-size:.85em}
+.log div{padding:1px 0;border-bottom:1px dotted #3d2d20}
+table.sc{border-collapse:collapse;width:100%}table.sc td,table.sc th{padding:3px 6px;border-bottom:1px solid #54402e;text-align:center}
+#zoom{position:fixed;right:10px;top:50%;transform:translateY(-50%);display:none;z-index:40;pointer-events:none}
+#zoom img{width:280px;border-radius:10px;box-shadow:0 0 30px #000}
+@media(max-width:899px){#zoom{display:none!important}:root{--cw:62px}.slot .cardimg{--cw:52px}}
+@media(hover:hover) and (min-width:900px){#zoom.on{display:block}}

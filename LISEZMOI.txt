@@ -1,0 +1,16 @@
+WHODUNIT ? — version en ligne (4 à 5 joueurs)
+
+MISE EN LIGNE (GitHub Pages)
+1. Créer un compte sur github.com
+2. "New repository" -> nom : whodunit -> Public -> Create
+3. "Add file" > "Upload files" : glisser TOUT le contenu de ce dossier
+   (index.html, dossiers css, js, img, et le fichier .nojekyll) puis "Commit changes"
+4. Settings > Pages > Branch : main, dossier /(root) > Save
+5. Après 1-2 min : https://TONPSEUDO.github.io/whodunit/
+
+JOUER
+- Ouvrir le lien, saisir son prénom, "Créer (en ligne)" : un code et un lien d'invitation apparaissent.
+- Les autres ouvrent le lien (ou saisissent le code). Les places libres sont prises par des bots.
+- L'hôte doit garder son onglet ouvert pendant toute la partie (c'est lui qui fait tourner le jeu).
+- Si un joueur est déconnecté, un bot joue à sa place ; il reprend sa place en rouvrant le lien.
+- Pour se parler : Discord à côté.
