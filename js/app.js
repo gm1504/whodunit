@@ -108,11 +108,20 @@ function startGame() {
   for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
   let b = 0;
   const names = seats.map(t => t ? humans.find(p => p.token === t).name : BOT_NAMES[b++]);
-  H.seatTok = seats;
+  H.seatTok = seats; H.gameId = rnd(6);
   H.g = WD.newGame({ n: o.n, win: o.win, margin: +o.margin, rounds: +o.rounds, show: o.show, names, human: seats.map(t => !!t) });
   S.err = ''; afterChange();
 }
+function recordRound() {
+  const g = H.g; if (!g || !g.result) return;
+  const key = H.gameId + ':' + g.round; if (H.rec === key) return; H.rec = key;
+  const r = g.result, gl = r.loups.filter((_, i) => i !== r.thief).sort((x, y) => x - y);
+  let arr = []; try { arr = JSON.parse(store.wdStats || '[]'); } catch (e) {}
+  arr.push({ n: g.n, h: H.seatTok.filter(Boolean).length, tl: r.loups[r.thief], w: gl[0], w2: gl[0] + gl[1] });
+  try { store.wdStats = JSON.stringify(arr.slice(-500)); } catch (e) {}
+}
 function afterChange(noSchedule) {
+  recordRound();
   H.ver++; pushState(); if (!noSchedule || true) schedule();
 }
 function schedule() {
@@ -167,6 +176,7 @@ function render() {
   if (sc === 'home') $app.innerHTML = homeHTML();
   else if (sc === 'joining') $app.innerHTML = `<div class="center"><h1>Whodunit ?</h1><p>${esc(S.status || 'Connexion…')}</p><p class="err">${esc(S.err)}</p></div>`;
   else if (sc === 'lobby') $app.innerHTML = lobbyHTML();
+  if (S.showStats && sc !== 'game') $app.insertAdjacentHTML('beforeend', statsHTML());
   else if (sc === 'game') {
     $app.innerHTML = gameHTML();
     const v = S.view;
@@ -177,6 +187,23 @@ function render() {
     }
   }
 }
+function statsHTML() {
+  let arr = []; try { arr = JSON.parse(store.wdStats || '[]'); } catch (e) {}
+  const f = S.stF || { n: 0, h: 2 };
+  const R = arr.filter(r => (!f.n || r.n === f.n) && r.h >= f.h);
+  const rate = fn => R.length ? Math.round(100 * R.filter(fn).length / R.length) : null;
+  const chips = (list, fn) => list.map(([lab, m]) => { const p = rate(r => fn(r, m)); const near = p !== null && p >= 45 && p <= 55;
+    return `<span style="display:inline-block;margin:2px;padding:2px 7px;border-radius:6px;background:${near ? '#4d7c3a' : '#4a3626'}">${lab} : <b>${p === null ? '–' : p + ' %'}</b></span>`; }).join('');
+  const rng = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, a + i]);
+  return `<div class="modal"><div class="box"><b>📊 Statistiques de vos parties</b>
+  <p class="muted">Enregistrées sur cet appareil (celui de l'hôte) : ${R.length} manche(s) retenue(s) sur ${arr.length}. En vert : les règles qui donnent 45 à 55 % de victoires de la voleuse.</p>
+  <div class="row"><label>Joueurs <select data-stat="n"><option value="0" ${f.n === 0 ? 'selected' : ''}>4 et 5</option><option value="4" ${f.n === 4 ? 'selected' : ''}>4</option><option value="5" ${f.n === 5 ? 'selected' : ''}>5</option></select></label>
+  <label>Humains au moins <select data-stat="h"><option value="1" ${f.h === 1 ? 'selected' : ''}>1</option><option value="2" ${f.h === 2 ? 'selected' : ''}>2</option><option value="3" ${f.h === 3 ? 'selected' : ''}>3</option><option value="4" ${f.h === 4 ? 'selected' : ''}>4</option></select></label></div>
+  <p><b>Victoire de la voleuse si elle a au moins… de plus que le gendarme le plus pauvre</b><br>${chips(rng(2, 12), (r, m) => r.tl - r.w >= m)}</p>
+  <p><b>…de plus que les deux gendarmes les plus pauvres réunis</b><br>${chips(rng(0, 10), (r, m) => r.tl - r.w2 >= m)}</p>
+  <p><b>…ou simplement un total de loupes à atteindre</b><br>${chips(rng(7, 16), (r, m) => r.tl >= m)}</p>
+  <div class="row"><button data-act="stats">Fermer</button><button class="sec" data-act="statsreset">${S.stReset ? 'Confirmer l\'effacement' : 'Effacer'}</button></div></div></div>`;
+}
 function homeHTML() {
   return `<div class="hero"><div class="fan">${['BAV','CHIEN','T14','PISTE','CIVIL'].map((c, i) => `<img src="img/cartes/${c}.webp" class="fc f${i}" alt="" draggable="false">`).join('')}</div>
   <div class="logo"><div class="ttl">WHODUNIT ?</div><div class="sub">— Au voleur ! —</div><div class="tag">Un jeu de plis où l'un d'entre vous est la voleuse…</div></div></div>
@@ -185,7 +212,7 @@ function homeHTML() {
   <div class="card-box"><b>Créer une partie</b><div class="row"><button data-act="create">Créer (en ligne)</button><button class="sec" data-act="solo">Jouer seul contre des bots</button></div></div>
   <div class="card-box"><b>Rejoindre une partie</b><div class="row"><input id="code" maxlength="5" size="7" style="text-transform:uppercase" placeholder="CODE" value="${esc(S.joinCode)}"><button data-act="join">Rejoindre</button></div></div>
   <p class="err">${esc(S.err)}</p>
-  <p class="muted">Pour se parler pendant la partie : utilisez Discord (ou autre) à côté.</p></div>`;
+  <p class="muted">Pour se parler pendant la partie : utilisez Discord (ou autre) à côté. <a href="#" data-act="stats" style="color:#ffd24d">📊 Statistiques</a></p></div>`;
 }
 function winLabel(o) {
   return o.win === 'two' ? `la voleuse doit avoir au moins ${o.margin} loupes de plus que les deux gendarmes les plus pauvres réunis` : `la voleuse doit avoir au moins ${o.margin} loupes de plus que le gendarme le plus pauvre`;
@@ -208,7 +235,7 @@ function lobbyHTML() {
   <div class="row"><label>Information visible pendant la partie <select data-opt="show" ${host ? '' : 'disabled'}><option value="plis" ${opt('show', 'plis')}>Nombre de plis de chaque joueur</option><option value="loupes" ${opt('show', 'loupes')}>Nombre de loupes de chaque joueur</option><option value="none" ${opt('show', 'none')}>Rien (à vous de compter)</option></select></label></div>
   <p class="muted">Règle : ${esc(winLabel(o))}.</p></div>
   <p class="err">${esc(S.err)}</p>
-  ${host ? '<button data-act="start" style="font-size:1.2em">▶ Lancer la partie</button>' : '<p class="muted">En attente du lancement par l\'hôte…</p>'}
+  ${host ? '<button data-act="start" style="font-size:1.2em">▶ Lancer la partie</button> <button class="sec" data-act="stats">📊 Statistiques</button>' : '<p class="muted">En attente du lancement par l\'hôte…</p>'}
   </div>`;
 }
 const POS = {
@@ -284,7 +311,7 @@ function rulesModal() {
   return `<div class="modal"><div class="box" style="font-size:.9em"><b>Rappel express</b><ul>
   <li>Une joueuse est <b>la voleuse</b> (carte 14), les autres sont gendarmes. Les loupes 🔍 des plis comptent.</li>
   <li>Il faut fournir la couleur demandée, ou jouer une carte sans couleur (spéciales, voleuse). Sans la couleur : libre. L'atout jaune bat les couleurs.</li>
-  <li>La voleuse (14) emporte toujours le pli. Le gendarme en civil (7,5) perd contre 8, 9 et atouts.</li>
+  <li>La voleuse (14) emporte toujours le pli. Elle ne peut pas être jouée au dernier pli : avec 2 cartes en main, il faut la jouer. Le gendarme en civil (7,5) perd contre 8, 9 et atouts.</li>
   <li><b>Chien renifleur</b> : le vainqueur du pli montre une carte (la voleuse s'il l'a) à celui qui l'a joué, qui doit ensuite se taire 🤐.</li>
   <li><b>Bavure</b> : celui qui la joue peut donner une carte du pli à n'importe qui.</li>
   <li><b>Les 1</b> : on le garde devant soi et on pointe un joueur : pacte, vous pouvez vous donner vos plis.</li>
@@ -342,6 +369,8 @@ $app.addEventListener('click', e => {
   if (a === 'copy') { const L = S.lobby; try { navigator.clipboard.writeText(location.origin + location.pathname + '?join=' + L.code); S.err = ''; el.textContent = 'Copié ✓'; } catch (x) {} return; }
   if (a === 'kick') { e.preventDefault(); act({ t: 'kick', i: +el.dataset.i }); return; }
   if (a === 'start') return act({ t: 'start' });
+  if (a === 'stats') { e.preventDefault(); S.showStats = !S.showStats; S.stReset = false; return render(); }
+  if (a === 'statsreset') { if (!S.stReset) { S.stReset = true; return render(); } store.wdStats = '[]'; S.stReset = false; return render(); }
   if (a === 'log') { S.showLog = !S.showLog; return render(); }
   if (a === 'rules') { S.showRules = !S.showRules; return render(); }
   if (a === 'closeerr') { S.err = ''; return render(); }
@@ -364,6 +393,7 @@ $app.addEventListener('click', e => {
   if (a === 'chiensend') { const c = S.sel; S.sel = null; return act({ t: 'ans', d: { card: c } }); }
 });
 $app.addEventListener('change', e => {
+  const st = e.target.closest('[data-stat]'); if (st) { S.stF = S.stF || { n: 0, h: 2 }; S.stF[st.dataset.stat] = +st.value; return render(); }
   const el = e.target.closest('[data-opt]'); if (!el || !S.isHost) return;
   const k = el.dataset.opt; let val = el.type === 'checkbox' ? el.checked : el.value;
   const o = { [k]: (k === 'win' || k === 'show') ? val : +val };

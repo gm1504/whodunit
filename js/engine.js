@@ -79,6 +79,8 @@ function ledColor(trick) {
 }
 function legal(g, seat) {
   const hand = g.players[seat].hand;
+  // La voleuse ne peut pas être jouée au dernier pli : avec 2 cartes en main, on doit la jouer maintenant.
+  if (hand.length === 2 && hand.includes('T14')) return ['T14'];
   const led = ledColor(g.trick);
   if (!led) return hand.slice();
   if (!hand.some(c => info(c).col === led)) return hand.slice();
@@ -284,15 +286,30 @@ function aiPlay(g, seat) {
   if (tr.length && rich && nonT.length) return nonT.find(c => info(c).loup === 0 && info(c).kind !== 'piste') || nonT[0];
   return dump();
 }
+function pileSum(g) {
+  const given = g.cur ? g.cur.given.map(x => x.card) : [];
+  return g.trick.reduce((s, p) => (info(p.card).kind === 'one' || given.includes(p.card)) ? s : s + info(p.card).loup, 0);
+}
 function aiAnswer(g, seat) {
-  const pr = g.prompt;
+  const pr = g.prompt, me = g.players[seat], isT = !!me.hand.includes('T14') || !!me.playedThief;
+  const poorest = list => list.slice().sort((a, b) => g.players[a].loup - g.players[b].loup || g.players[a].tricks - g.players[b].tricks)[0];
   if (pr.k === 'bav') {
     const best = pr.options.slice().sort((a, b) => info(b).loup - info(a).loup)[0];
-    return { card: info(best).loup > 0 ? best : null, to: seat };
+    if (info(best).loup === 0) return { card: null };
+    if (isT) return { card: best, to: seat };
+    const others = g.players.map((_, i) => i);
+    return { card: best, to: poorest(others) };
   }
   if (pr.k === 'chien') return { card: pr.options.slice().sort((a, b) => cost(a) - cost(b))[0] };
-  if (pr.k === 'give') return { to: seat };
-  if (pr.k === 'point') return { to: pr.options[Math.floor(g.rng() * pr.options.length)] };
+  if (pr.k === 'give') {
+    const sum = pileSum(g), tgt = poorest(pr.options), pt = g.players[tgt];
+    if (isT) return (sum === 0 && g.rng() < 0.5) ? { to: tgt } : { to: seat };
+    // gendarme : équilibrer les loupes (et les plis) avec son partenaire
+    if (me.loup > pt.loup || (sum === 0 && me.tricks > pt.tricks + 1)) return { to: tgt };
+    if (me.loup === pt.loup && sum > 0 && me.tricks > pt.tricks) return { to: tgt };
+    return { to: seat };
+  }
+  if (pr.k === 'point') return { to: poorest(pr.options) };
   return {};
 }
 
