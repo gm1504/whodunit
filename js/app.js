@@ -184,6 +184,7 @@ function render() {
       if (S.lastEv === undefined) S.lastEv = v.ev ? v.ev.id : 0;
       else if (v.ev && v.ev.id > S.lastEv) { S.lastEv = v.ev.id; flyTrick(v, v.ev, S.lastTrick); }
       if (v.trick.length) S.lastTrick = v.trick;
+      drawPacts(v);
     }
   }
 }
@@ -239,13 +240,38 @@ function lobbyHTML() {
   </div>`;
 }
 const POS = {
-  4: { opp: { 1: [11, 50], 2: [50, 11], 3: [89, 50] }, slot: { 0: [50, 72], 1: [36, 50], 2: [50, 30], 3: [64, 50] } },
-  5: { opp: { 1: [10, 58], 2: [30, 12], 3: [70, 12], 4: [90, 58] }, slot: { 0: [50, 74], 1: [34, 58], 2: [41, 34], 3: [59, 34], 4: [66, 56] } }
+  4: { opp: { 1: [15, 52], 2: [50, 20], 3: [85, 52] }, slot: { 0: [50, 76], 1: [36, 54], 2: [50, 46], 3: [64, 54] } },
+  5: { opp: { 1: [15, 58], 2: [31, 21], 3: [69, 21], 4: [85, 58] }, slot: { 0: [50, 76], 1: [34, 60], 2: [42, 46], 3: [58, 46], 4: [66, 60] } }
 };
 function pileHTML(n) {
-  const k = Math.min(n, 5);
-  const backs = Array.from({ length: k }, (_, i) => `<i style="left:${i * 3}px;top:${(k - 1 - i) * 2}px"></i>`).join('');
-  return `<span class="pile"><span class="stack">${backs}</span><b>${n}</b><small>pli${n > 1 ? 's' : ''}</small></span>`;
+  const k = Math.min(n, 9);
+  let cards = '';
+  for (let i = 0; i < k; i++) {
+    const land = i % 2 === 1, jx = ((i * 37) % 7) - 3, jr = ((i * 53) % 9) - 4;
+    cards += `<i class="pc" style="left:calc(50% + ${i * 1.6 + jx}px);top:calc(50% - ${i * 1.6}px);transform:translate(-50%,-50%) rotate(${(land ? 90 : 0) + jr}deg)"></i>`;
+  }
+  return `<span class="pile2${n ? '' : ' empty'}"><span class="pstack">${cards}</span><b>${n}</b><small>pli${n > 1 ? 's' : ''}</small></span>`;
+}
+const PACT_COL = ['#38e1ff', '#ff5fd2', '#ffb13b', '#8cff5a', '#b58cff', '#ff6b5a'];
+function pactIdx(v, a, b) { const x = Math.min(a, b), y = Math.max(a, b); return v.pacts.findIndex(p => p[0] === x && p[1] === y); }
+function drawPacts(v) {
+  const tb = document.querySelector('.table'); if (!tb || !v.pacts || !v.pacts.length) return;
+  const W = tb.clientWidth, H = tb.clientHeight, n = v.n, me = v.me, P = POS[n], rel = i => (i - me + n) % n;
+  const pos = i => i === me ? [W * .5, H * .95] : [W * P.opp[rel(i)][0] / 100, H * P.opp[rel(i)][1] / 100];
+  let s = `<svg class="pactsvg" width="${W}" height="${H}">`;
+  v.pacts.forEach(([a, b], k) => {
+    const col = PACT_COL[k % PACT_COL.length];
+    let [x1, y1] = pos(a), [x2, y2] = pos(b);
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, px = -uy, py = ux;
+    const sh = i => i === me ? 34 : 62, off = (k - (v.pacts.length - 1) / 2) * 9;
+    x1 += ux * sh(a) + px * off; y1 += uy * sh(a) + py * off; x2 -= ux * sh(b) - px * off; y2 -= uy * sh(b) - py * off;
+    if (Math.hypot(x2 - x1, y2 - y1) < 30) return;
+    const head = (x, y, vx, vy) => { const bx = x - vx * 20, by = y - vy * 20, wx = -vy * 11, wy = vx * 11; return `<polygon points="${x},${y} ${bx + wx},${by + wy} ${bx - wx},${by - wy}" fill="${col}" stroke="#000" stroke-width="1.5"/>`; };
+    s += `<line x1="${x1 + ux * 12}" y1="${y1 + uy * 12}" x2="${x2 - ux * 12}" y2="${y2 - uy * 12}" stroke="#000" stroke-width="9" stroke-linecap="round" opacity=".5"/>`;
+    s += `<line x1="${x1 + ux * 12}" y1="${y1 + uy * 12}" x2="${x2 - ux * 12}" y2="${y2 - uy * 12}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`;
+    s += head(x1, y1, -ux, -uy) + head(x2, y2, ux, uy);
+  });
+  tb.insertAdjacentHTML('beforeend', s + '</svg>');
 }
 function flyTrick(v, ev, trick) {
   const tb = document.querySelector('.table'); if (!tb || !trick || !trick.length) return;
@@ -281,7 +307,7 @@ function gameHTML() {
     const cls = (v.phase === 'play' && v.turn === i) || (v.promptSeat === i) ? 'turn' : '';
     opps += `<div class="opp ${cls} ${v.winner === i && v.phase !== 'play' ? 'win' : ''}" style="left:${x}%;top:${y}%"><div class="nm">${esc(p.name)}${p.human ? '' : ' 🤖'}${p.conn ? '' : ' ⚠'}</div>
     <div>🂠 ${p.handCount} en main${p.loup != null ? ' · 🔍 ' + p.loup : ''}</div>${p.tricks != null ? pileHTML(p.tricks) : ''}
-    <div>${p.muted ? '<span class="badge">🤐 muet</span>' : ''}${p.partners.map(q => `<span class="badge p">🤝 ${nm(q)}</span>`).join('')}${p.ones.length ? `<span class="badge p">☝×${p.ones.length}</span>` : ''}</div></div>`;
+    <div>${p.muted ? '<span class="badge">🤐 muet</span>' : ''}${p.partners.map(q => `<span class="badge" style="background:${PACT_COL[Math.max(0, pactIdx(v, i, q)) % PACT_COL.length]};color:#111">⇄ ${nm(q)}</span>`).join('')}${p.ones.map(c => `<img class="mini" src="img/cartes/${c}.webp" alt="1">`).join('')}</div></div>`;
   }
   let slots = '';
   v.trick.forEach(t => { const [x, y] = P.slot[rel(t.seat)]; slots += `<div class="slot" style="left:${x}%;top:${y}%">${cardImg(t.card)}</div>`; });
@@ -291,6 +317,7 @@ function gameHTML() {
   else if (v.phase === 'trickEnd') status = `${nm(v.winner)} remporte le pli…`;
   else if (v.phase === 'prompt') status = v.prompt ? '<b style="color:#ffd24d">Une décision t\'attend</b>' : `${nm(v.promptSeat)} décide…`;
   else status = '';
+  const myPartners = mp.partners.map(q => `<span class="badge" style="background:${PACT_COL[Math.max(0, pactIdx(v, me, q)) % PACT_COL.length]};color:#111">⇄ ${nm(q)}</span>`).join('');
   const role = v.isThief ? '🕵️ <b>Tu es la voleuse</b>' : '👮 Tu es gendarme';
   const lastLog = v.log.length ? esc(v.log[v.log.length - 1]) : '';
   const hand = v.hand.map(c => {
@@ -298,10 +325,10 @@ function gameHTML() {
     return `<div class="c ${cls} ${S.sel === c ? 'sel' : ''}" data-act="hand" data-card="${c}">${cardImg(c)}</div>`;
   }).join('');
   const privs = v.priv.slice(-2).map(t => `<div class="priv">🔒 ${esc(t)}</div>`).join('');
-  return `<div id="game"><div class="top"><span>Manche ${v.round}${v.rounds > 1 ? '/' + v.rounds : ''} · pli ${Math.min(v.trickNo + 1, 9)}/9</span><span>${role}${mp.loup != null ? ' · 🔍 ' + mp.loup : ''}${mp.tricks != null ? ' · ' + pileHTML(mp.tricks) : ''}</span>
+  return `<div id="game"><div class="top"><span>Manche ${v.round}${v.rounds > 1 ? '/' + v.rounds : ''} · pli ${Math.min(v.trickNo + 1, 9)}/9</span><span>${role} ${myPartners}${mp.loup != null ? ' · 🔍 ' + mp.loup : ''}</span>
   <span>${v.rounds > 1 ? 'Pts : ' + v.players.map(p => p.pts).join('-') : ''} <button class="sec" data-act="log" style="padding:.2em .6em">Journal</button> <button class="sec" data-act="rules" style="padding:.2em .6em">?</button></span></div>
   <div class="mid"><div class="table">${opps}${slots}</div><div class="side log"><b>Journal</b>${v.log.slice().reverse().map(t => `<div>${esc(t)}</div>`).join('')}</div></div>
-  <div><div class="actions"><span class="status">${status}</span>${S.sel && v.turn === me && v.phase === 'play' ? `<button data-act="play">Jouer ${esc(WD.label(S.sel))}</button>` : ''}<span class="muted">${lastLog}</span></div>${privs}<div class="hand">${hand}</div></div></div>
+  <div><div class="actions">${mp.tricks != null ? '<span class="mypile">' + pileHTML(mp.tricks) + '</span>' : ''}<span class="status">${status}</span>${S.sel && v.turn === me && v.phase === 'play' ? `<button data-act="play">Jouer ${esc(WD.label(S.sel))}</button>` : ''}<span class="muted">${lastLog}</span></div>${privs}<div class="hand">${hand}</div></div></div>
   ${S.err ? `<div class="modal" data-act="closeerr"><div class="box err">${esc(S.err)}</div></div>` : ''}${S.showLog ? logModal(v) : ''}${S.showRules ? rulesModal() : ''}${promptHTML(v)}${endHTML(v)}${revealHTML(v)}`;
 }
 function logModal(v) {
@@ -345,15 +372,23 @@ function revealHTML(v) {
 }
 function endHTML(v) {
   if (v.phase !== 'roundEnd' && v.phase !== 'gameEnd') return '';
-  const r = v.result, nm = i => esc(v.players[i].name);
-  const refTxt = r.rule === 'two' ? 'deux gendarmes les plus pauvres réunis' : 'gendarme le plus pauvre';
-  let h = `<div class="modal"><div class="box"><h2 style="margin-top:0">${r.thiefWins ? '🕵️ La voleuse s\'échappe !' : '👮 Les gendarmes l\'arrêtent !'}</h2>
-  <p>La voleuse était <b>${nm(r.thief)}</b>${r.thief === v.me ? ' (toi)' : ''}.</p>
-  <table class="sc"><tr><th></th><th>Rôle</th><th>Loupes</th>${v.rounds > 1 ? '<th>Pts</th><th>Total loupes</th>' : ''}</tr>
-  ${v.players.map((p, i) => `<tr><td>${nm(i)}</td><td>${i === r.thief ? '🕵️' : '👮'}</td><td>${r.loups[i]}</td>${v.rounds > 1 ? `<td>${p.pts}</td><td>${p.totLoup}</td>` : ''}</tr>`).join('')}</table>
-  <p>Voleuse : ${r.loups[r.thief]} loupes · référence (${refTxt}) : ${r.ref} · écart : ${r.diff} (il fallait ≥ ${r.margin}).</p>`;
+  const r = v.result, t = r.thief, nm = i => esc(v.players[i].name) + (i === v.me ? ' (toi)' : '');
+  const gen = v.players.map((_, i) => i).filter(i => i !== t).sort((x, y) => r.loups[x] - r.loups[y] || x - y);
+  const two = r.rule === 'two', poor = gen.slice(0, two ? 2 : 1), need = r.ref + r.margin;
+  const max = Math.max(need, ...r.loups, 1);
+  const bar = (i, cls, mark) => `<div class="br"><span class="bn">${nm(i)}</span><span class="bt"><span class="bf ${cls}" style="width:${100 * r.loups[i] / max}%"></span>${mark ? `<span class="mk" style="left:${100 * need / max}%"><em>il fallait ${need}</em></span>` : ''}</span><b>${r.loups[i]}</b></div>`;
+  const sumTxt = poor.map(i => `${esc(v.players[i].name)} <b>${r.loups[i]}</b>`).join(' + ');
+  const win = r.thiefWins;
+  let h = `<div class="modal"><div class="box"><h2 style="margin-top:0">${win ? '🕵️ La voleuse s\'échappe !' : '👮 Les gendarmes l\'arrêtent !'}</h2>
+  <div class="endblock"><div class="endtitle">🕵️ La voleuse : ${nm(t)}</div>${bar(t, 'th', true)}</div>
+  <div class="endblock"><div class="endtitle">👮 Les gendarmes, du plus pauvre au plus riche</div>
+  ${gen.map(i => bar(i, poor.includes(i) ? 'poor' : 'g', false)).join('')}
+  <div class="muted" style="margin-top:4px">${two ? 'En rouge : les deux plus pauvres, comptés ensemble.' : 'En rouge : le gendarme le plus pauvre.'}</div></div>
+  <div class="calc ${win ? 'win' : 'lose'}">${sumTxt}${two ? ' = <b>' + r.ref + '</b>' : ''} <span class="muted">(référence)</span> + écart ${r.margin} = <b>${need}</b> requis<br>
+  La voleuse a <b>${r.loups[t]}</b> ${win ? '≥' : '<'} ${need} → <b>${win ? 'la voleuse gagne' : 'les gendarmes gagnent'}</b></div>`;
+  if (v.rounds > 1) h += `<table class="sc"><tr><th></th><th>Pts</th><th>Total loupes</th></tr>${v.players.map((p, i) => `<tr><td>${nm(i)}</td><td>${p.pts}</td><td>${p.totLoup}</td></tr>`).join('')}</table>`;
   if (v.phase === 'gameEnd') {
-    h += `<h3>🏆 ${v.rounds > 1 ? 'Vainqueur' : 'Résultat'} : ${v.winners.map(nm).join(' et ')}</h3>`;
+    h += `<h3>🏆 ${v.rounds > 1 ? 'Vainqueur' : 'Résultat'} : ${v.winners.map(i => esc(v.players[i].name)).join(' et ')}</h3>`;
     h += S.isHost ? '<div class="row"><button data-act="again">Rejouer (retour salle d\'attente)</button></div>' : '<p class="muted">L\'hôte peut relancer une partie.</p>';
   } else h += S.isHost ? '<div class="row"><button data-act="next">Manche suivante</button></div>' : '<p class="muted">En attente de l\'hôte…</p>';
   return h + '</div></div>';
@@ -406,6 +441,7 @@ $app.addEventListener('mouseover', e => {
 });
 $app.addEventListener('mouseout', e => { if (e.target.closest('[data-card]')) $zoom.classList.remove('on'); });
 
+let rsz; window.addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (S.screen === 'game') render(); }, 150); });
 window.WDApp = { S, get H() { return H; }, push: () => pushState() };
 render();
 if (S.joinCode && sstore.wdAuto === S.joinCode && S.name) { joinGame(S.joinCode, S.name); }
